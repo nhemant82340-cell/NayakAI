@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.nayak.ai.domain.model.AiProviderType
 import com.nayak.ai.service.NayakAccessibilityService
@@ -69,36 +72,46 @@ fun NayakApp(
         )
     }
 
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route ?: "home"
+    fun navigateTab(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.startDestinationId) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     Scaffold(
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(
-                    selected = false,
-                    onClick = { navController.navigate("home") },
+                    selected = currentRoute == "home",
+                    onClick = { navigateTab("home") },
                     icon = { Icon(Icons.Default.Mic, contentDescription = "Voice") },
                     label = { Text("Voice") }
                 )
                 NavigationBarItem(
-                    selected = false,
-                    onClick = { navController.navigate("chat") },
+                    selected = currentRoute == "chat",
+                    onClick = { navigateTab("chat") },
                     icon = { Icon(Icons.Default.Chat, contentDescription = "Chat") },
                     label = { Text("Chat") }
                 )
                 NavigationBarItem(
-                    selected = false,
-                    onClick = { navController.navigate("control") },
+                    selected = currentRoute == "control",
+                    onClick = { navigateTab("control") },
                     icon = { Icon(Icons.Default.PhoneAndroid, contentDescription = "Control") },
                     label = { Text("Control") }
                 )
                 NavigationBarItem(
-                    selected = false,
-                    onClick = { navController.navigate("models") },
+                    selected = currentRoute == "models" || currentRoute == "api_config",
+                    onClick = { navigateTab("models") },
                     icon = { Icon(Icons.Default.AutoAwesome, contentDescription = "Models") },
                     label = { Text("Models") }
                 )
                 NavigationBarItem(
-                    selected = false,
-                    onClick = { navController.navigate("menu") },
+                    selected = currentRoute in setOf("menu", "memory", "history", "security", "voice_settings", "terminal"),
+                    onClick = { navigateTab("menu") },
                     icon = { Icon(Icons.Default.Settings, contentDescription = "More") },
                     label = { Text("More") }
                 )
@@ -314,6 +327,7 @@ fun PhoneControlScreen(vm: MainViewModel) {
 fun CustomModelsScreen(vm: MainViewModel, onAddClick: () -> Unit) {
     val models by vm.models.collectAsState()
     val activeId by vm.activeModelId.collectAsState()
+    val statusBanner by vm.statusBanner.collectAsState()
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Row(
@@ -323,6 +337,13 @@ fun CustomModelsScreen(vm: MainViewModel, onAddClick: () -> Unit) {
         ) {
             Text("Custom AI Models", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Button(onClick = onAddClick) { Text("+ Add") }
+        }
+        Spacer(Modifier.height(8.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Text(statusBanner, modifier = Modifier.padding(12.dp), fontSize = 13.sp)
         }
         Spacer(Modifier.height(12.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -361,9 +382,13 @@ fun ApiConfigScreen(vm: MainViewModel, onDone: () -> Unit) {
     var modelId by remember { mutableStateOf("") }
     var apiKey by remember { mutableStateOf("") }
     var isFallback by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text("Add Custom AI Model", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -390,10 +415,19 @@ fun ApiConfigScreen(vm: MainViewModel, onDone: () -> Unit) {
             Text("Use as Fallback Model")
         }
 
+        errorMsg?.let { Text(it, color = NayakRed, fontSize = 13.sp) }
+
         Button(
             onClick = {
-                vm.saveCustomModel(name, provider, baseUrl, modelId, apiKey, 0.7f, 1024, isFallback)
-                onDone()
+                if (modelId.isBlank()) {
+                    errorMsg = "Model ID zaroori hai."
+                } else if (apiKey.isBlank()) {
+                    errorMsg = "API Key zaroori hai."
+                } else {
+                    errorMsg = null
+                    vm.saveCustomModel(name, provider, baseUrl, modelId, apiKey, 0.7f, 1024, isFallback)
+                    onDone()
+                }
             },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Save Model") }
