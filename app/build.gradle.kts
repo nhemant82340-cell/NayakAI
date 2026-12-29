@@ -10,7 +10,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.nayak.ai"
+        applicationId = "online.nayak.ai"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
