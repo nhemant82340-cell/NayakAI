@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Nayak AI</string>
+    <string name="accessibility_service_description">Nayak AI Assist uses Accessibility ONLY when you explicitly enable it, to perform user-authorized assistive actions like opening Recents or taking screenshots.</string>
+</resources>
