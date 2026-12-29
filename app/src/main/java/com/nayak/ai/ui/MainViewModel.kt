@@ -191,18 +191,21 @@ class MainViewModel(private val app: NayakApplication) : ViewModel() {
     ) {
         viewModelScope.launch {
             val id = UUID.randomUUID().toString()
+            val cleanBaseUrl = baseUrl.trim().ifBlank { provider.defaultBaseUrl }.trimEnd('/')
+            val cleanModelId = modelId.trim()
+            val cleanApiKey = apiKey.trim()
             val config = AiModelConfig(
                 id = id,
-                name = name.ifBlank { modelId },
+                name = name.trim().ifBlank { cleanModelId },
                 providerType = provider,
-                baseUrl = baseUrl.ifBlank { provider.defaultBaseUrl },
-                modelId = modelId,
+                baseUrl = cleanBaseUrl,
+                modelId = cleanModelId,
                 temperature = temperature,
                 maxTokens = maxTokens,
                 isLocal = provider == AiProviderType.LITERT_LM || provider == AiProviderType.LOCAL_LLM,
                 isFallback = isFallback
             )
-            app.aiModelManager.saveModel(config, apiKey)
+            app.aiModelManager.saveModel(config, cleanApiKey)
             app.preferences.setActiveModelId(id)
             logActivity("MODEL_ADDED", "${config.name} (${config.providerType.displayName})", "SUCCESS")
             _statusBanner.value = "Model added: ${config.name}"

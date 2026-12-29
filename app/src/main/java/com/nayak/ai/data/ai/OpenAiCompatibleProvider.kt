@@ -70,24 +70,36 @@ class OpenAiCompatibleProvider(private val client: OkHttpClient) : AiProvider {
             if (!response.isSuccessful) {
                 throw IllegalStateException("API Error ${response.code}: ${response.body?.string().orEmpty()}")
             }
-            val source = response.body?.byteStream() ?: throw IllegalStateException("Empty response body")
-            BufferedReader(InputStreamReader(source)).use { reader ->
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
-                    val trimmed = line?.trim().orEmpty()
-                    if (trimmed.startsWith("data:")) {
-                        val payload = trimmed.removePrefix("data:").trim()
-                        if (payload == "[DONE]") break
-                        runCatching {
-                            val obj = JSONObject(payload)
-                            val delta = obj.getJSONArray("choices")
-                                .getJSONObject(0)
-                                .optJSONObject("delta")
-                                ?.optString("content", "")
-                            if (!delta.isNullOrEmpty()) emit(delta)
+            val contentType = response.header("Content-Type").orEmpty().lowercase()
+            val body = response.body ?: throw IllegalStateException("Empty response body")
+
+            if (contentType.contains("text/event-stream")) {
+                BufferedReader(InputStreamReader(body.byteStream())).use { reader ->
+                    var line: String?
+                    while (reader.readLine().also { line = it } != null) {
+                        val trimmed = line?.trim().orEmpty()
+                        if (trimmed.startsWith("data:")) {
+                            val payload = trimmed.removePrefix("data:").trim()
+                            if (payload == "[DONE]") break
+                            runCatching {
+                                val obj = JSONObject(payload)
+                                val choice = obj.optJSONArray("choices")?.optJSONObject(0)
+                                val delta = choice?.optJSONObject("delta")?.optString("content", "")
+                                    ?.takeIf { it.isNotEmpty() }
+                                    ?: choice?.optJSONObject("message")?.optString("content", "")
+                                if (!delta.isNullOrEmpty()) emit(delta)
+                            }
                         }
                     }
                 }
+            } else {
+                val raw = body.string()
+                val obj = JSONObject(raw)
+                val choice = obj.optJSONArray("choices")?.optJSONObject(0)
+                val content = choice?.optJSONObject("message")?.optString("content", "")
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: choice?.optString("text", "").orEmpty()
+                if (content.isNotEmpty()) emit(content)
             }
         }
     }.flowOn(Dispatchers.IO)
